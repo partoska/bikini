@@ -102,7 +102,7 @@ BKVoid *bkcMemAlloc (BKSize size);
  *
  * @param ptr Block to release.
  */
-void bkcMemFree (BKVoid *ptr);
+BKVoid bkcMemFree (BKVoid *ptr);
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Declarations - Streams
@@ -114,7 +114,7 @@ void bkcMemFree (BKVoid *ptr);
  * mode, so they carry the same bytes as bkSave() and other platforms, and
  * a console to the UTF-8 code page until exit, so it shows them as text.
  */
-void bkcStreamInit (void);
+BKVoid bkcStreamInit (void);
 
 /**
  * Reads standard input; a BKReadFn for bkRead().
@@ -161,7 +161,7 @@ BKBool bkcFlush (void);
  * @param fmt printf()-style format.
  * @param ... Arguments of fmt.
  */
-void bkcError (const BKChar *fmt, ...) BK_PRINTF (1, 2);
+BKVoid bkcError (const BKChar *fmt, ...) BK_PRINTF (1, 2);
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Declarations - System errors

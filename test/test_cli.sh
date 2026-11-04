@@ -340,8 +340,8 @@ family
 heart" "$BIKINI" -k mood "$EMOJI"
 expect "emoji round trip" 0 "$(cat "$EMOJI")" "$BIKINI" . "$EMOJI"
 expect "unknown option" 2 "" "$BIKINI" --nope
-expect "version" 0 "bikini 2.0.1" "$BIKINI" --version
-expect "help banner" 0 "Bikini v2.0.1, <https://lab.partoska.com/bikini>
+expect "version" 0 "bikini 2.0.2" "$BIKINI" --version
+expect "help banner" 0 "Bikini v2.0.2, <https://lab.partoska.com/bikini>
 Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
 Licensed under the MIT License." sh -c "\"$BIKINI\" --help | sed -n '6,8p'"
 

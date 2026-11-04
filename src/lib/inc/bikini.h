@@ -39,7 +39,7 @@
  * Macros
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
-#define BK_VERSION "2.0.1"
+#define BK_VERSION "2.0.2"
 #define BK_ERROR_MAX (256)
 #define BK_READ_ERROR (~(BKSize)0)
 
@@ -136,7 +136,7 @@ extern "C"
    *
    * @param ini Document to destroy.
    */
-  void bkDestroy (BKIni *ini);
+  BKVoid bkDestroy (BKIni *ini);
 
   /**
    * Gets the details of the most recent operation on a document.
@@ -176,7 +176,7 @@ extern "C"
    * file is BK_ESYNTAX; it and read failures leave the document unchanged.
    *
    * @param ini  Document to populate.
-   * @param path File to read.
+   * @param path File to read; UTF-8 on Windows too.
    * @return BK_OK on success, or a BK_E* error code.
    */
   BKStatus bkLoad (BKIni *ini, const BKChar *path);
@@ -224,7 +224,7 @@ extern "C"
    * it.
    *
    * @param ini  Document to serialize.
-   * @param path Destination file.
+   * @param path Destination file; UTF-8 on Windows too.
    * @return BK_OK on success, or a BK_E* error code.
    */
   BKStatus bkSave (BKIni *ini, const BKChar *path);

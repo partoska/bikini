@@ -36,6 +36,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 #include "plat.h"
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
@@ -54,13 +59,13 @@ bkMemRealloc (BKVoid *ptr, BKSize size)
   return realloc (ptr, size ? size : 1);
 }
 
-void
+BKVoid
 bkMemFree (BKVoid *ptr)
 {
   free (ptr);
 }
 
-void
+BKVoid
 bkMemCopy (BKVoid *dst, const BKVoid *src, BKSize size)
 {
   memcpy (dst, src, size);
@@ -140,10 +145,10 @@ bkStrDup (const BKChar *str, BKSize length)
 BKInt
 bkStrFmt (BKChar *dst, BKSize size, const BKChar *fmt, ...)
 {
-  va_list args;
-  va_start (args, fmt);
+  BKVaList args;
+  BK_VA_START (args, fmt);
   BKInt n = vsnprintf (dst, size, fmt, args);
-  va_end (args);
+  BK_VA_END (args);
 
   return n;
 }
@@ -161,6 +166,30 @@ bkStrFmtV (BKChar *dst, BKSize size, const BKChar *fmt, BKVaList args)
 BKFile *
 bkFileOpen (const BKChar *path, BKBool write)
 {
+#ifdef _WIN32
+  // fopen() reads a path in the ANSI code page, so UTF-8 names with
+  // characters beyond ASCII go through _wfopen(). A path that is not valid
+  // UTF-8 keeps the ANSI meaning.
+  BKInt length
+      = MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
+  if (length > 0)
+    {
+      wchar_t *wide = bkMemZalloc ((BKSize)length * sizeof (wchar_t));
+      if (!wide)
+        {
+          errno = ENOMEM;
+          return NULL;
+        }
+
+      MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide,
+                           length);
+      FILE *file = _wfopen (wide, write ? L"wb" : L"rb");
+      bkMemFree (wide);
+
+      return (BKFile *)file;
+    }
+#endif
+
   return (BKFile *)fopen (path, write ? "wb" : "rb");
 }
 

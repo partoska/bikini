@@ -72,7 +72,7 @@ BKVoid *bkMemRealloc (BKVoid *ptr, BKSize size);
  *
  * @param ptr Block to release.
  */
-void bkMemFree (BKVoid *ptr);
+BKVoid bkMemFree (BKVoid *ptr);
 
 /**
  * Copies bytes between blocks that do not overlap.
@@ -81,7 +81,7 @@ void bkMemFree (BKVoid *ptr);
  * @param src  Source, at least size bytes.
  * @param size Number of bytes.
  */
-void bkMemCopy (BKVoid *dst, const BKVoid *src, BKSize size);
+BKVoid bkMemCopy (BKVoid *dst, const BKVoid *src, BKSize size);
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Declarations - Strings
@@ -188,7 +188,8 @@ BKInt bkStrFmtV (BKChar *dst, BKSize size, const BKChar *fmt, BKVaList args);
 /**
  * Opens a file in binary mode, so bytes pass unchanged on every platform.
  *
- * @param path  File to open.
+ * @param path  File to open, in UTF-8; on Windows a path that is not valid
+ *              UTF-8 is taken in the ANSI code page.
  * @param write BK_FALSE to read; BK_TRUE to write, creating the file or
  *              truncating it.
  * @return Open file, or NULL on failure, with bkSysError() telling why.

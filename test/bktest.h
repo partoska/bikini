@@ -46,7 +46,7 @@
 static BKInt bkAssertions = 0;
 static BKInt bkFailures = 0;
 
-static inline void
+static inline BKVoid
 bkAssertImpl (BKBool cond, const BKChar *expr, const BKChar *file, BKInt line)
 {
   ++bkAssertions;

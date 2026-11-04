@@ -79,7 +79,7 @@ typedef struct BKFileReader
  * Definitions - Errors
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
-static void
+static BKVoid
 bkSucceed (BKIni *ini)
 {
   ini->error.status = BK_OK;
@@ -97,9 +97,9 @@ bkFail (BKIni *ini, BKStatus status, BKSize line, const BKChar *fmt, ...)
 {
   BKChar text[BK_ERROR_MAX];
   BKVaList args;
-  va_start (args, fmt);
+  BK_VA_START (args, fmt);
   bkStrFmtV (text, sizeof (text), fmt, args);
-  va_end (args);
+  BK_VA_END (args);
 
   BKError *error = &ini->error;
   error->status = status;
@@ -107,7 +107,6 @@ bkFail (BKIni *ini, BKStatus status, BKSize line, const BKChar *fmt, ...)
   error->code = 0;
   if (line > 0)
     {
-      // %zu is unknown to the msvcrt of MinGW, so the line goes as %lu
       bkStrFmt (error->message, sizeof (error->message), "line %lu: %s",
                 (BKULong)line, text);
     }
@@ -315,7 +314,7 @@ bkEntryNew (BKSection *section, const BKChar *key, const BKChar *value)
   return bkEntryInsert (section, section->count, key, value);
 }
 
-static void
+static BKVoid
 bkFreeSection (BKSection *section)
 {
   for (BKSize i = 0; i < section->count; ++i)
@@ -712,7 +711,7 @@ bkInit (BKDword flags)
   return ini;
 }
 
-void
+BKVoid
 bkDestroy (BKIni *ini)
 {
   if (!ini)

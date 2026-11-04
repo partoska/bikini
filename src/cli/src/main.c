@@ -84,7 +84,7 @@ typedef struct BKCPath
  * Definitions - Private
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
-static void
+static BKVoid
 bkcLogo (void)
 {
   bkcPrint (
@@ -99,7 +99,7 @@ bkcLogo (void)
       "\n");
 }
 
-static void
+static BKVoid
 bkcUsage (void)
 {
   bkcLogo ();

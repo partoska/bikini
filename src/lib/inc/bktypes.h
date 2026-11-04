@@ -69,6 +69,11 @@ typedef va_list BKVaList;
 #define BK_UNUSED(x) ((void)(x))
 #define BK_COUNTOF(a) (sizeof (a) / sizeof ((a)[0]))
 
+/* Variable arguments of a function, kept in a BKVaList. */
+#define BK_VA_START(args, last) va_start (args, last)
+#define BK_VA_ARG(args, type) va_arg (args, type)
+#define BK_VA_END(args) va_end (args)
+
 #if defined(__GNUC__) || defined(__clang__)
 #define BK_PRINTF(fmt, args) __attribute__ ((format (printf, fmt, args)))
 #else

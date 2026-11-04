@@ -82,7 +82,7 @@ parse (BKDword flags, const BKChar *text, BKStatus expected)
 }
 
 /* Expects text to fail with the status, line and message. */
-static void
+static BKVoid
 expectError (const BKChar *text, BKStatus status, BKSize line,
              const BKChar *message)
 {
@@ -102,7 +102,7 @@ expectError (const BKChar *text, BKStatus status, BKSize line,
  * Tests
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
-static void
+static BKVoid
 testParseBasic (void)
 {
   BKIni *ini = parse (BK_FNONE,
@@ -132,7 +132,7 @@ testParseBasic (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testCase (void)
 {
   const BKChar *text = "[Bridge]\nCAPTAIN = Picard\n";
@@ -155,7 +155,7 @@ testCase (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testContinuation (void)
 {
   BKIni *ini = parse (BK_FNONE,
@@ -203,7 +203,7 @@ testContinuation (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testErrors (void)
 {
   expectError ("answer = 42\n", BK_ESYNTAX, 1,
@@ -222,7 +222,7 @@ testErrors (void)
                "line 3: duplicate key 'COUNT' in [tribbles]");
 }
 
-static void
+static BKVoid
 testPartialParse (void)
 {
   BKIni *ini = parse (
@@ -240,7 +240,7 @@ testPartialParse (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testSections (void)
 {
   BKIni *ini = bkInit (BK_FNONE);
@@ -269,7 +269,7 @@ testSections (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testRemove (void)
 {
   BKIni *ini = parse (BK_FICASE,
@@ -314,7 +314,7 @@ testRemove (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testSetRejects (void)
 {
   static const BKChar *const keys[]
@@ -341,7 +341,7 @@ testSetRejects (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testWrite (void)
 {
   BKIni *ini = bkInit (BK_FNONE);
@@ -370,7 +370,7 @@ testWrite (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testSaveAndLoad (void)
 {
   // ISO C has no temporary directories; ctest runs in the build tree.
@@ -415,6 +415,38 @@ testSaveAndLoad (void)
     }
 
   remove (path);
+}
+
+static BKVoid
+testSaveAndLoadUtf8Path (void)
+{
+  // Paths are UTF-8 on every platform: "test_bikini_žluťouček.ini".
+  const BKChar *path = "test_bikini_\xc5\xbelu\xc5\xa5ou\xc4\x8d"
+                       "ek.ini";
+
+  BKIni *ini = bkInit (BK_FNONE);
+  bkSet (ini, "guide", "towel", "always");
+  BK_ASSERT_EQ (bkSave (ini, path), BK_OK);
+  bkDestroy (ini);
+
+  ini = bkInit (BK_FNONE);
+  BK_ASSERT_EQ (bkLoad (ini, path), BK_OK);
+  BK_ASSERT_STR_EQ (bkGet (ini, "guide", "towel"), "always");
+  bkDestroy (ini);
+
+#ifdef _WIN32
+  // The file carries the Unicode name, not its ANSI reading.
+  const wchar_t *wide = L"test_bikini_\u017elu\u0165ou\u010dek.ini";
+  FILE *file = _wfopen (wide, L"rb");
+  BK_ASSERT (file != NULL);
+  if (file)
+    {
+      fclose (file);
+    }
+  _wremove (wide);
+#else
+  remove (path);
+#endif
 }
 
 /* Supplies text in pieces of at most step bytes, or fails after limit. */
@@ -482,7 +514,7 @@ source (const BKChar *data, BKSize length)
   return result;
 }
 
-static void
+static BKVoid
 testRead (void)
 {
   // Small pieces, a BOM and a value split across them.
@@ -534,7 +566,7 @@ testRead (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testReadErrors (void)
 {
   BKIni *ini = bkInit (BK_FNONE);
@@ -571,7 +603,7 @@ testReadErrors (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testFileErrors (void)
 {
   BKIni *ini = bkInit (BK_FNONE);
@@ -592,7 +624,7 @@ testFileErrors (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testNullSafety (void)
 {
   bkDestroy (NULL);
@@ -619,7 +651,7 @@ testNullSafety (void)
   BK_ASSERT_STR_EQ (bkStatusText ((BKStatus)42), "Unknown error");
 }
 
-static void
+static BKVoid
 testMulti (void)
 {
   const BKChar *text = "[ship]\n"
@@ -750,7 +782,7 @@ testMulti (void)
   bkDestroy (ini);
 }
 
-static void
+static BKVoid
 testDelimiter (void)
 {
   BKIni *ini
@@ -805,6 +837,7 @@ main (void)
   BK_RUN (testSaveAndLoad);
   BK_RUN (testRead);
   BK_RUN (testReadErrors);
+  BK_RUN (testSaveAndLoadUtf8Path);
   BK_RUN (testFileErrors);
   BK_RUN (testMulti);
   BK_RUN (testDelimiter);

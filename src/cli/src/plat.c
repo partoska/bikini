@@ -101,7 +101,7 @@ bkcMemAlloc (BKSize size)
   return malloc (size ? size : 1);
 }
 
-void
+BKVoid
 bkcMemFree (BKVoid *ptr)
 {
   free (ptr);
@@ -112,14 +112,14 @@ bkcMemFree (BKVoid *ptr)
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
 #ifdef _WIN32
-static void
+static BKVoid
 bkcConsoleRestore (void)
 {
   SetConsoleOutputCP (bkcConsolePage);
 }
 #endif
 
-void
+BKVoid
 bkcStreamInit (void)
 {
 #ifdef _WIN32
@@ -173,13 +173,13 @@ bkcFlush (void)
   return fflush (stdout) == 0 && !ferror (stdout);
 }
 
-void
+BKVoid
 bkcError (const BKChar *fmt, ...)
 {
-  va_list args;
-  va_start (args, fmt);
+  BKVaList args;
+  BK_VA_START (args, fmt);
   vfprintf (stderr, fmt, args);
-  va_end (args);
+  BK_VA_END (args);
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
