@@ -26,7 +26,7 @@
 #
 
 cmake_minimum_required(VERSION 3.20)
-project(bikini VERSION 2.0.2 LANGUAGES C)
+project(bikini VERSION 2.1.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -191,6 +191,10 @@ elseif(WIN32)
         set(CPACK_ARCH "x86")
     endif()
     set(CPACK_PACKAGE_FILE_NAME "bikini_${PROJECT_VERSION}_windows_${CPACK_ARCH}")
+    # MSVC packages (libbikini.lib) sit next to the MinGW ones (libbikini.a).
+    if(MSVC)
+        string(APPEND CPACK_PACKAGE_FILE_NAME "_msvc")
+    endif()
     set(CPACK_PACKAGE_INSTALL_DIRECTORY "bikini")
     set(CPACK_RESOURCE_FILE_WELCOME "${CMAKE_CURRENT_SOURCE_DIR}/assets/installer/WELCOME.windows.txt")
     set(CPACK_RESOURCE_FILE_README "${CMAKE_CURRENT_SOURCE_DIR}/assets/installer/README.windows.txt")

@@ -88,6 +88,26 @@ cat > "$TMP/multi2.ini" <<'INI'
 name = pwd
 INI
 
+cat > "$TMP/global.ini" <<'INI'
+name = Heart of Gold
+crew = 2
+
+[ship]
+drive = improbability
+INI
+
+cat > "$TMP/app.env" <<'INI'
+# Don't Panic
+PORT=8080
+HOST = localhost
+URL=http://guide:42/a=b
+INI
+
+cat > "$TMP/local.env" <<'INI'
+PORT=9090
+DEBUG=1
+INI
+
 cat > "$TMP/emoji.ini" <<'INI'
 [mood]
 smile = 😀
@@ -324,6 +344,97 @@ arg=-a
 arg=-h
 dir=/opt" sh -c "\"$BIKINI\" --multi --delimiter = -w --add -h 'process[0].arg' \"$FILE\" && sed -n 1,6p \"$FILE\""
 
+# Keys before the first section, with --global.
+GLOBAL="$TMP/global.ini"
+expect "global needs option" 2 "" "$BIKINI" . "$GLOBAL"
+expect "global value" 0 "Heart of Gold" "$BIKINI" --global .name "$GLOBAL"
+expect "global quoted" 0 "2" "$BIKINI" --global '."crew"' "$GLOBAL"
+expect "global empty quoted" 0 "2" "$BIKINI" --global '"".crew' "$GLOBAL"
+expect "global section" 0 "name = Heart of Gold
+crew = 2" "$BIKINI" --global '' "$GLOBAL"
+expect "global round trip" 0 "$(cat "$GLOBAL")" "$BIKINI" --global . "$GLOBAL"
+expect "global list sections" 0 "
+ship" "$BIKINI" --global -k . "$GLOBAL"
+expect "global list keys" 0 "name
+crew" "$BIKINI" --global -k '' "$GLOBAL"
+expect "global set" 0 "Zaphod" sh -c "\"$BIKINI\" --global -s Zaphod .captain \"$GLOBAL\" | \"$BIKINI\" --global .captain"
+expect "global set into empty" 0 "captain = Zaphod
+
+[ship]
+drive = improbability" sh -c "\"$BIKINI\" --global -d '' \"$GLOBAL\" | \"$BIKINI\" --global -s Zaphod .captain"
+expect "global set needs option" 2 "" "$BIKINI" -s Zaphod .captain "$TMP/app.ini"
+expect "global delete" 0 "crew = 2" sh -c "\"$BIKINI\" --global -d .name \"$GLOBAL\" | \"$BIKINI\" --global ''"
+expect "global merged" 0 "name = Heart of Gold
+crew = 2
+PORT = 8080
+HOST = localhost
+URL = http://guide:42/a=b
+
+[ship]
+drive = improbability" "$BIKINI" --global . "$GLOBAL" "$TMP/app.env"
+expect "global multi list" 0 "[0]
+ship[0]" "$BIKINI" --global --multi -k . "$GLOBAL"
+expect "global multi value" 0 "2" "$BIKINI" --global --multi '[0].crew[0]' "$GLOBAL"
+expect "global multi section" 0 "name = Heart of Gold
+crew = 2" "$BIKINI" --global --multi '[0]' "$GLOBAL"
+expect "global multi repeat" 2 "" sh -c "\"$BIKINI\" --global --multi --add x '[1].name' \"$GLOBAL\" > /dev/null"
+expect "empty section needs global" 2 "" "$BIKINI" --multi '[0].crew[0]' "$GLOBAL"
+
+# Environment files, with --env.
+ENV="$TMP/app.env"
+expect "env value" 0 "8080" "$BIKINI" --env PORT "$ENV"
+expect "env dotted key" 1 "" "$BIKINI" --env spring.port "$ENV"
+expect "env missing" 1 "" "$BIKINI" --env NOPE "$ENV"
+expect "env document" 0 "PORT=8080
+HOST=localhost
+URL=http://guide:42/a=b" "$BIKINI" --env . "$ENV"
+expect "env list keys" 0 "PORT
+HOST
+URL" "$BIKINI" --env -k . "$ENV"
+expect "env list empty" 0 "" sh -c "printf '' | \"$BIKINI\" --env -k ."
+expect "env merged" 0 "PORT=9090
+HOST=localhost
+URL=http://guide:42/a=b
+DEBUG=1" "$BIKINI" --env . "$ENV" "$TMP/local.env"
+expect "env rejects sections" 2 "" "$BIKINI" --env . "$TMP/app.ini"
+expect "env set" 0 "PORT=8080
+HOST=localhost
+URL=http://guide:42/a=b
+DEBUG=1" "$BIKINI" --env -s 1 DEBUG "$ENV"
+expect "env set needs key" 2 "" "$BIKINI" --env -s 1 . "$ENV"
+expect "env delete" 0 "PORT
+URL" sh -c "\"$BIKINI\" --env -d HOST \"$ENV\" | \"$BIKINI\" --env -k ."
+expect "env delete missing" 1 "" sh -c "\"$BIKINI\" --env -d NOPE \"$ENV\" > /dev/null"
+expect "env delimiter" 0 "PORT = 8080" sh -c "\"$BIKINI\" --env --delimiter ' = ' . \"$ENV\" | head -1"
+FILE=$(edit env-write)
+cp "$ENV" "$FILE"
+expect "env write" 0 "PORT=8080
+HOST=localhost
+URL=http://guide:42/a=b
+DEBUG=1" sh -c "\"$BIKINI\" --env -w -s 1 DEBUG \"$FILE\" && cat \"$FILE\""
+expect "env multi" 0 "8080
+9090" "$BIKINI" --env --multi 'PORT[*]' "$ENV" "$TMP/local.env"
+expect "env multi needs index" 2 "" "$BIKINI" --env --multi PORT "$ENV"
+expect "env multi add" 0 "8080
+7" sh -c "\"$BIKINI\" --env --multi --add 7 PORT \"$ENV\" | \"$BIKINI\" --env --multi 'PORT[*]'"
+expect "env multi list" 0 "PORT[0]
+HOST[0]
+URL[0]" "$BIKINI" --env --multi -k . "$ENV"
+expect "env rejects key blanks" 2 "" sh -c "printf 'export PORT=1\n' | \"$BIKINI\" --env PORT"
+expect "env set key blanks" 2 "" "$BIKINI" --env -s 1 'export PORT' "$ENV"
+
+# Blanks within names, with --strict-keys and --strict-sections.
+expect "key blanks allowed" 0 "42" "$BIKINI" "🎉 party.guests" "$TMP/emoji.ini"
+expect "strict keys" 0 "42" "$BIKINI" --strict-keys "🎉 party.guests" "$TMP/emoji.ini"
+expect "strict keys parse" 2 "" sh -c "printf '[a]\nmy key = 1\n' | \"$BIKINI\" --strict-keys ."
+expect "strict keys set" 2 "" "$BIKINI" --strict-keys -s 1 'ship.top speed' "$TMP/app.ini"
+expect "strict keys message" 2 "bikini: standard input: line 2: blank in key 'my key'" sh -c "printf '[a]\nmy key = 1\n' | \"$BIKINI\" --strict-keys . 2>&1"
+expect "strict sections" 2 "" "$BIKINI" --strict-sections "🎉 party.guests" "$TMP/emoji.ini"
+expect "set section with blanks around" 2 "" "$BIKINI" -s 1 ' ship.crew' "$TMP/app.ini"
+expect "strict sections plain" 0 "harmless" "$BIKINI" --strict-sections guide.entry.earth-rating "$TMP/app.ini"
+expect "strict sections set" 2 "" "$BIKINI" --strict-sections -s 1 'deep space.probe' "$TMP/app.ini"
+expect "strict sections message" 2 "bikini: standard input: line 1: blank in section name 'a b'" sh -c "printf '[a b]\nk = 1\n' | \"$BIKINI\" --strict-sections . 2>&1"
+
 # Emoji pass through as bytes, given in files and pipes; queries name
 # ASCII sections, as Windows hands arguments over in its ANSI code page.
 EMOJI="$TMP/emoji.ini"
@@ -340,8 +451,8 @@ family
 heart" "$BIKINI" -k mood "$EMOJI"
 expect "emoji round trip" 0 "$(cat "$EMOJI")" "$BIKINI" . "$EMOJI"
 expect "unknown option" 2 "" "$BIKINI" --nope
-expect "version" 0 "bikini 2.0.2" "$BIKINI" --version
-expect "help banner" 0 "Bikini v2.0.2, <https://lab.partoska.com/bikini>
+expect "version" 0 "bikini 2.1.0" "$BIKINI" --version
+expect "help banner" 0 "Bikini v2.1.0, <https://lab.partoska.com/bikini>
 Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
 Licensed under the MIT License." sh -c "\"$BIKINI\" --help | sed -n '6,8p'"
 

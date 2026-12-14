@@ -39,9 +39,13 @@
  * Macros
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
-#define BK_VERSION "2.0.2"
+#define BK_VERSION "2.1.0"
 #define BK_ERROR_MAX (256)
 #define BK_READ_ERROR (~(BKSize)0)
+
+/** Name of the unnamed section, which holds the keys before the first
+ * section header; see BK_FGLOBAL. */
+#define BK_GLOBAL ""
 
 #ifdef __cplusplus
 extern "C"
@@ -78,7 +82,28 @@ extern "C"
      * section of its own; repeats are told apart by their index among
      * those of the same name, in document order. Functions without an
      * index address the first, index 0. */
-    BK_FMULTI = 1 << 1
+    BK_FMULTI = 1 << 1,
+
+    /** Allow keys before the first section header. They belong to the
+     * unnamed section, BK_GLOBAL, which never repeats, always comes first
+     * in the document and is written without a header. Without the flag,
+     * such keys are BK_ESYNTAX and BK_GLOBAL is an invalid name. */
+    BK_FGLOBAL = 1 << 2,
+
+    /** Treat the document as an environment file: BK_FGLOBAL and
+     * BK_FSTRICTKEYS, and every key in the unnamed section. A section
+     * header is BK_ESYNTAX, any other section name BK_EARG, and the default
+     * delimiter is "=". Otherwise the syntax is that of INI text. */
+    BK_FENV = 1 << 3,
+
+    /** Reject blanks within keys: BK_ESYNTAX when parsing, BK_EARG when
+     * setting. Keys are trimmed either way. Strict means exactly this and
+     * nothing more. */
+    BK_FSTRICTKEYS = 1 << 4,
+
+    /** Reject blanks within section names, as BK_FSTRICTKEYS does for
+     * keys. */
+    BK_FSTRICTSECTIONS = 1 << 5
   } BKFlag;
 
   /** Details of the most recent operation on a document; see bkError(). */
@@ -126,7 +151,8 @@ extern "C"
   /**
    * Allocates an empty document.
    *
-   * @param flags Combination of BKFlag values.
+   * @param flags Combination of BKFlag values; BK_FENV implies BK_FGLOBAL
+   *              and BK_FSTRICTKEYS.
    * @return New document, or NULL when out of memory or for unknown flags.
    */
   BKIni *bkInit (BKDword flags);
@@ -198,7 +224,8 @@ extern "C"
   /**
    * Serializes a document as INI text, section by section in document
    * order, keys and values separated as bkSetDelimiter() chose. Multi-line
-   * values become tab-indented continuation lines.
+   * values become tab-indented continuation lines. The unnamed section
+   * (BK_GLOBAL) comes first, without a header.
    *
    * @param ini   Document to serialize.
    * @param write Receives the text, in pieces.
@@ -213,7 +240,7 @@ extern "C"
    * @param ini       Document to modify.
    * @param delimiter Optional blanks, = or :, and optional blanks, so that
    *                  the text reads back: e.g. "=", ": " or " = ", the
-   *                  default.
+   *                  default ("=" with BK_FENV).
    * @return BK_OK on success, or a BK_E* error code.
    */
   BKStatus bkSetDelimiter (BKIni *ini, const BKChar *delimiter);
@@ -262,10 +289,12 @@ extern "C"
    * Sets a value, adding the section and key when missing; with repeats,
    * the first value of the first section of that name. Keys must be
    * non-empty, without surrounding blanks, line breaks, = or :, and must not
-   * start with [, ; or #. Values must not contain carriage returns.
+   * start with [, ; or #; with BK_FSTRICTKEYS without any blanks. Values
+   * must not contain carriage returns.
    *
    * @param ini     Document to modify.
-   * @param section Section name.
+   * @param section Section name, as for bkSectionSet(); BK_GLOBAL for a
+   *                key before the first section.
    * @param key     Key name.
    * @param value   Value to store; the document keeps a copy.
    * @return BK_OK on success, or a BK_E* error code.
@@ -339,7 +368,9 @@ extern "C"
    * Adds an empty section unless one of that name already exists.
    *
    * @param ini  Document to modify.
-   * @param name Section name; non-empty, without line breaks or ].
+   * @param name Section name; non-empty, without surrounding blanks, line
+   *             breaks or ]; or BK_GLOBAL with BK_FGLOBAL, which goes
+   *             first.
    * @return BK_OK on success, or a BK_E* error code.
    */
   BKStatus bkSectionSet (BKIni *ini, const BKChar *name);
@@ -349,9 +380,9 @@ extern "C"
    * when one of that name exists, which needs BK_FMULTI.
    *
    * @param ini  Document to modify.
-   * @param name Section name; non-empty, without line breaks or ].
+   * @param name Section name, as for bkSectionSet().
    * @return BK_OK on success, or a BK_E* error code; BK_EARG for a repeat
-   *         without BK_FMULTI.
+   *         without BK_FMULTI, and for a repeat of BK_GLOBAL.
    */
   BKStatus bkSectionAdd (BKIni *ini, const BKChar *name);
 

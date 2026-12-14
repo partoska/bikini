@@ -247,6 +247,38 @@ jobs:
         with:
           name: packages_windows_arm64
           path: dist/
+  # The library for MSVC: libbikini.lib (static, release CRT /MD) with its
+  # headers in a ZIP, without the tool (the MinGW packages carry it).
+  build-windows-msvc:
+    needs: [check-version]
+    runs-on: windows-2025
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            platform: x64
+          - arch: arm64
+            platform: ARM64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Configure CMake
+        shell: bash
+        run: cmake -S . -B build -A ${{ matrix.platform }} -DWITH_CLI=OFF -DWITH_TESTS=OFF
+      - name: Build
+        shell: bash
+        run: cmake --build build --config Release --parallel 1
+      - name: Package (ZIP)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cpack --config build/CPackConfig.cmake -C Release -G ZIP
+          unzip -l dist/*_msvc.zip
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages_windows_${{ matrix.arch }}_msvc
+          path: dist/*.zip
   package-skill:
     needs: [check-version]
     runs-on: ubuntu-24.04
@@ -284,6 +316,7 @@ jobs:
         build-macos,
         build-windows-amd64,
         build-windows-arm64,
+        build-windows-msvc,
         package-skill,
       ]
     runs-on: ubuntu-24.04

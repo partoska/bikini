@@ -117,6 +117,10 @@ bkcUsage (void)
             "                     contain dots; \\\" and \\\\ escape\n"
             "  NAME[N], NAME[*]   With --multi, every name needs an index\n"
             "                     among its repeats, or * for all of them\n"
+            "  .KEY, ''           With --global, a key before the first\n"
+            "                     section, or all of them ([0].KEY[N] and\n"
+            "                     [0] with --multi)\n"
+            "  KEY                With --env, the whole query is a key\n"
             "\n"
             "Options:\n"
             "  -k, --keys         List the sections of the document, or the\n"
@@ -133,6 +137,14 @@ bkcUsage (void)
             "  -i, --ignore-case  Match sections and keys case-insensitively\n"
             "  --multi            Allow repeated sections and keys, and\n"
             "                     concatenate several files\n"
+            "  --global           Allow keys before the first section, in\n"
+            "                     the unnamed section\n"
+            "  --env              Read and write environment files: INI\n"
+            "                     text without sections or blanks in keys,\n"
+            "                     written with =\n"
+            "  --strict-keys      Reject keys with blanks inside, such as\n"
+            "                     'export KEY'\n"
+            "  --strict-sections  Reject section names with blanks inside\n"
             "  --delimiter TEXT   Write TEXT between key and value, such as\n"
             "                     =, : or ' = ' (default)\n"
             "  -h, --help         Show this help\n"
@@ -190,6 +202,22 @@ bkcParseArgs (BKInt argc, BKChar *argv[], BKCArgs *args, BKBool *done)
           else if (bkcStrEq (arg, "--multi"))
             {
               args->flags |= BK_FMULTI;
+            }
+          else if (bkcStrEq (arg, "--global"))
+            {
+              args->flags |= BK_FGLOBAL;
+            }
+          else if (bkcStrEq (arg, "--env"))
+            {
+              args->flags |= BK_FENV | BK_FGLOBAL | BK_FSTRICTKEYS;
+            }
+          else if (bkcStrEq (arg, "--strict-keys"))
+            {
+              args->flags |= BK_FSTRICTKEYS;
+            }
+          else if (bkcStrEq (arg, "--strict-sections"))
+            {
+              args->flags |= BK_FSTRICTSECTIONS;
             }
           else if (bkcStrEq (arg, "--delimiter"))
             {
@@ -275,9 +303,10 @@ bkcQueryErr (const BKChar *query, const BKChar *what)
 }
 
 /* Splits a query with quoted names at the dots outside of quotes: the last
- * name is the key, the others joined by dots the section. */
+ * name is the key, the others joined by dots the section. With --global an
+ * empty section is the unnamed one: ."a.b" or "".KEY. */
 static BKCExit
-bkcParseQuoted (const BKChar *query, BKCPath *path)
+bkcParseQuoted (const BKChar *query, BKCPath *path, BKBool global)
 {
   path->buffer = bkcStrDup (query, bkcStrLen (query));
   if (!path->buffer)
@@ -320,7 +349,7 @@ bkcParseQuoted (const BKChar *query, BKCPath *path)
             }
         }
 
-      if (out == name)
+      if (out == name && (!global || split || *in != '.'))
         {
           return bkcQueryErr (query, "empty name");
         }
@@ -413,9 +442,10 @@ bkcParseQuote (const BKChar **in, BKChar **out)
 
 /* Splits a query of --multi, where every name carries an index: a section
  * name ends at the first ], so its dots need no quotes; the key is the rest,
- * with its index at the end. */
+ * with its index at the end. With --global an empty section is the unnamed
+ * one, [0]. */
 static BKCExit
-bkcParseIndexed (const BKChar *query, BKCPath *path)
+bkcParseIndexed (const BKChar *query, BKCPath *path, BKBool global)
 {
   path->buffer = bkcStrDup (query, bkcStrLen (query));
   if (!path->buffer)
@@ -451,7 +481,7 @@ bkcParseIndexed (const BKChar *query, BKCPath *path)
           *out++ = *in;
         }
     }
-  if (out == name)
+  if (out == name && !global)
     {
       return bkcQueryErr (query, "empty name");
     }
@@ -510,9 +540,45 @@ bkcParseIndexed (const BKChar *query, BKCPath *path)
   return BKC_EXIT_OK;
 }
 
+/* Takes the whole query of --env as a key of the unnamed section, with
+ * --multi followed by its index. */
 static BKCExit
-bkcParsePath (const BKChar *query, BKCPath *path, BKBool multi)
+bkcParseEnv (const BKChar *query, BKCPath *path, BKBool multi)
 {
+  path->buffer = bkcStrDup (query, bkcStrLen (query));
+  if (!path->buffer)
+    {
+      return bkcFailMem ();
+    }
+  path->section = BK_GLOBAL;
+  path->key = path->buffer;
+
+  // The index of the key follows its last [, if it is at the end.
+  BKSize length = bkcStrLen (query);
+  const BKChar *open = bkcStrFindLast (query, '[');
+  if (multi && open && query[length - 1] == ']')
+    {
+      const BKChar *in = open;
+      path->indexed = BK_TRUE;
+      if (!bkcParseIndex (&in, &path->kindex, &path->kall) || *in != '\0')
+        {
+          return bkcQueryErr (query, "invalid index of the key");
+        }
+      path->buffer[open - query] = '\0';
+    }
+  if (*path->key == '\0')
+    {
+      return bkcQueryErr (query, "empty name");
+    }
+
+  return BKC_EXIT_OK;
+}
+
+static BKCExit
+bkcParsePath (const BKChar *query, BKCPath *path, BKDword flags)
+{
+  BKBool multi = (flags & BK_FMULTI) != 0;
+  BKBool global = (flags & BK_FGLOBAL) != 0;
   path->query = query;
   if (bkcStrEq (query, "."))
     {
@@ -520,14 +586,19 @@ bkcParsePath (const BKChar *query, BKCPath *path, BKBool multi)
       return BKC_EXIT_OK;
     }
 
+  if (flags & BK_FENV)
+    {
+      return bkcParseEnv (query, path, multi);
+    }
+
   if (multi)
     {
-      return bkcParseIndexed (query, path);
+      return bkcParseIndexed (query, path, global);
     }
 
   if (bkcStrFind (query, '"'))
     {
-      return bkcParseQuoted (query, path);
+      return bkcParseQuoted (query, path, global);
     }
 
   // A whole section name wins, so that sections may contain dots; otherwise
@@ -555,9 +626,10 @@ bkcParsePath (const BKChar *query, BKCPath *path, BKBool multi)
 static BKCExit
 bkcCheck (const BKCArgs *args, const BKCPath *path)
 {
+  BKBool env = (args->flags & BK_FENV) != 0;
   if (args->mode == BKC_MODE_SET && !path->key)
     {
-      bkcError ("bikini: --set needs SECTION.KEY\n");
+      bkcError ("bikini: --set needs %s\n", env ? "KEY" : "SECTION.KEY");
       return BKC_EXIT_ERROR;
     }
 
@@ -569,7 +641,19 @@ bkcCheck (const BKCArgs *args, const BKCPath *path)
 
   if (args->mode == BKC_MODE_ADD && (!path->key || path->indexed))
     {
-      bkcError ("bikini: --add needs SECTION[N].KEY, the key without index\n");
+      bkcError ("bikini: --add needs %s, the key without index\n",
+                env ? "KEY" : "SECTION[N].KEY");
+      return BKC_EXIT_ERROR;
+    }
+
+  // Queries and deletes of the unnamed section find nothing without it.
+  if ((args->mode == BKC_MODE_SET || args->mode == BKC_MODE_ADD)
+      && path->section && *path->section == '\0'
+      && !(args->flags & BK_FGLOBAL))
+    {
+      bkcError ("bikini: invalid query '%s': a key before the first section "
+                "needs --global\n",
+                path->query);
       return BKC_EXIT_ERROR;
     }
 
@@ -591,7 +675,8 @@ bkcCheck (const BKCArgs *args, const BKCPath *path)
 
   if (args->mode == BKC_MODE_DELETE && path->root)
     {
-      bkcError ("bikini: --delete needs SECTION or SECTION.KEY\n");
+      bkcError ("bikini: --delete needs %s\n",
+                env ? "KEY" : "SECTION or SECTION.KEY");
       return BKC_EXIT_ERROR;
     }
 
@@ -1114,8 +1199,7 @@ bkcRun (const BKCArgs *args)
 {
   BKCPath path = { NULL, BK_FALSE, NULL,     NULL,     NULL, 0,
                    0,    BK_FALSE, BK_FALSE, BK_FALSE, NULL };
-  BKCExit result
-      = bkcParsePath (args->query, &path, (args->flags & BK_FMULTI) != 0);
+  BKCExit result = bkcParsePath (args->query, &path, args->flags);
   if (result == BKC_EXIT_OK)
     {
       result = bkcCheck (args, &path);
@@ -1142,6 +1226,20 @@ bkcRun (const BKCArgs *args)
   if (result == BKC_EXIT_OK)
     {
       result = bkcLoadAll (ini, args);
+    }
+
+  // An environment file always has its one section, and lists its keys.
+  if (result == BKC_EXIT_OK && (args->flags & BK_FENV))
+    {
+      if (bkSectionSet (ini, BK_GLOBAL) != BK_OK)
+        {
+          result = bkcFailMem ();
+        }
+      if (args->mode == BKC_MODE_KEYS && path.root)
+        {
+          path.root = BK_FALSE;
+          path.whole = BK_GLOBAL;
+        }
     }
   if (result == BKC_EXIT_OK)
     {

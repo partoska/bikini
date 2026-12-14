@@ -1,10 +1,10 @@
 ---
 name: bikini
-description: Use the bikini CLI to read, list, merge, set, and delete values in INI configuration files from shell scripts and pipelines. Use when the user wants to query or edit INI, .cfg, or .conf files with sections and key = value lines, or script against them.
+description: Use the bikini CLI to read, list, merge, set, and delete values in INI configuration files from shell scripts and pipelines. Use when the user wants to query or edit INI, .cfg, or .conf files with sections and key = value lines, .env environment files, or script against them.
 license: MIT
 metadata:
   author: Partoska Laboratory
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Bikini (bikini)
@@ -20,6 +20,7 @@ Bikini queries and edits INI files from the command line. It reads the common IN
 - **Exit status** carries the answer: `0` found, `1` not found, `2` usage or input error. Errors go to standard error, never to standard output.
 - **Edits** (`-s`, `-d`) print the whole edited document, or write it back to its single file with `-w`.
 - **Repeats**: a section repeated in one file, or a key repeated in one section, is an error unless `--multi` allows it. Then every name in a query needs an index among its repeats: `SECTION[N].KEY[M]`, or `[*]` for all.
+- **Keys before the first section** are an error unless `--global` allows them; they belong to the unnamed section, queried as `.KEY`. **Environment files** (`.env`) take `--env`: INI text without sections, where the whole query is a key.
 
 ## Installation
 
@@ -136,7 +137,7 @@ bikini --version
 ## Quick reference
 
 ```
-bikini [-i] [--multi] [-k | -s VALUE | --add VALUE | -d] [-w] [--delimiter TEXT] [QUERY] [FILE...]
+bikini [-i] [--multi] [--global | --env] [--strict-keys] [--strict-sections] [-k | -s VALUE | --add VALUE | -d] [-w] [--delimiter TEXT] [QUERY] [FILE...]
 bikini -h                                       # full help
 bikini -V                                       # print version
 ```
@@ -151,6 +152,8 @@ bikini -V                                       # print version
 | `'"a.b"."c.d"'` | Quoted names: key `c.d` of section `[a.b]`. |
 | `'s[N]'`, `'s[N].k[M]'` | With `--multi`: repeat `N` of `[s]`, value `M` of `k` (from 0, in document order). |
 | `'s[*]'`, `'s[N].k[*]'` | With `--multi`: every repeat of `[s]` as INI, every value of `k` one per line. |
+| `.KEY`, `''` | With `--global`: a key before the first section, or all of them as INI (`'[0].KEY[N]'`, `'[0]'` with `--multi`). |
+| `KEY` | With `--env`: the raw value of a key; never split at dots. `.` is the whole file. |
 
 How a query splits into section and key:
 
@@ -169,6 +172,10 @@ How a query splits into section and key:
 | `-w` | `--write` | With `-s` or `-d`: write the document back to `FILE` instead of printing it. Needs exactly one `FILE`. |
 | `-i` | `--ignore-case` | Match section and key names ASCII case-insensitively. |
 | | `--multi` | Allow repeated sections and keys, address them by index, and concatenate several files instead of merging them. |
+| | `--global` | Allow keys before the first section, in the unnamed section. `-k .` lists it as an empty line. |
+| | `--env` | Read and write environment files: no sections and no blanks in keys (either is exit `2`), `-k .` lists keys, output uses `=`. |
+| | `--strict-keys` | Reject keys with blanks inside (`my key = 1`) when reading and setting (exit `2`). |
+| | `--strict-sections` | Reject section names with blanks inside (`[my section]`) when reading and setting (exit `2`). |
 | | `--delimiter TEXT` | Write `TEXT` between key and value: `=` or `:` with optional blanks, such as `=`, `': '`, `' = '` (default). |
 | `-h` | `--help` | Show the help. |
 | `-V` | `--version` | Show the version. |
@@ -237,6 +244,15 @@ bikini --multi -w --add pwd 'process[2].name' procs.ini # start [process] number
 bikini --multi -w -d 'process[1]' procs.ini             # drop the second [process]
 ```
 
+Environment files (`--env`) and INI files with keys before the first section (`--global`):
+
+```bash
+port=$(bikini --env PORT .env) || port=8080
+bikini --env . .env .env.local > merged.env             # later files win
+bikini --env -w -s 9090 PORT .env
+bikini --global .name app.ini                           # key above the first [section]
+```
+
 Pipelines (output of `.` and `SECTION` is valid INI):
 
 ```bash
@@ -265,6 +281,7 @@ multi = first        Lines indented deeper than their key continue the
 - No `[DEFAULT]` fallback: `[DEFAULT]` is an ordinary section, so `bikini s.x` does not find a key that only `[DEFAULT]` defines. Query `DEFAULT.x` yourself when you need that fallback.
 - Repeated sections or keys within one file are errors (exit `2`) unless `--multi`; across files they merge (with `--multi`, files are concatenated).
 - CRLF line endings and a UTF-8 byte order mark are accepted. Output always uses LF.
+- `--env` uses this same dialect without sections: quotes stay part of the value (`A="x y"` reads `"x y"`), `# text` after a value is part of it, `${VAR}` is not expanded, and `export A=1` is an error (a blank in a key).
 
 ## Guidance for the agent
 

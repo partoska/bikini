@@ -335,6 +335,19 @@ testSetRejects (void)
   BK_ASSERT_EQ (bkSet (ini, "ten]forward", "order", "tea"), BK_EARG);
   BK_ASSERT_STR_EQ (bkError (ini)->message, "invalid section name");
   BK_ASSERT_EQ (bkSectionSet (ini, "ten\nforward"), BK_EARG);
+
+  // Blanks around a section name would be trimmed when read back.
+  static const BKChar *const sections[]
+      = { " bridge", "bridge ", "\tbridge", "bridge\r", " " };
+  for (BKSize i = 0; i < BK_COUNTOF (sections); ++i)
+    {
+      BK_ASSERT_EQ (bkSet (ini, sections[i], "order", "engage"), BK_EARG);
+      BK_ASSERT_EQ (bkSectionSet (ini, sections[i]), BK_EARG);
+      BK_ASSERT_EQ (bkSectionAdd (ini, sections[i]), BK_EARG);
+    }
+  BK_ASSERT_STR_EQ (bkError (ini)->message, "invalid section name");
+  BK_ASSERT_EQ (bkSet (ini, "ten forward", "order", "tea"), BK_OK);
+  BK_ASSERT_EQ (bkSectionRemove (ini, "ten forward"), BK_TRUE);
   BK_ASSERT_EQ (bkSet (NULL, "bridge", "order", "engage"), BK_EARG);
   BK_ASSERT_EQ (bkSectionCount (ini), 0);
 
@@ -817,6 +830,190 @@ testDelimiter (void)
   bkDestroy (ini);
 }
 
+static BKVoid
+testGlobal (void)
+{
+  const BKChar *text = "name = Red Dwarf\n"
+                       "crew = Lister\n"
+                       "\n"
+                       "[shuttle]\n"
+                       "name = Starbug\n";
+
+  // Keys before any header need the flag.
+  expectError (text, BK_ESYNTAX, 1, "line 1: key outside of any section");
+  BKIni *ini = bkInit (BK_FNONE);
+  BK_ASSERT_EQ (bkSet (ini, BK_GLOBAL, "a", "b"), BK_EARG);
+  BK_ASSERT_STR_EQ (bkError (ini)->message,
+                    "unnamed section needs BK_FGLOBAL");
+  BK_ASSERT_EQ (bkSectionSet (ini, BK_GLOBAL), BK_EARG);
+  BK_ASSERT (bkGet (ini, BK_GLOBAL, "a") == NULL);
+  bkDestroy (ini);
+
+  ini = parse (BK_FGLOBAL, text, BK_OK);
+  BK_ASSERT_EQ (bkSectionCount (ini), 2);
+  BK_ASSERT_STR_EQ (bkSectionName (bkSectionAt (ini, 0)), BK_GLOBAL);
+  BK_ASSERT_STR_EQ (bkGet (ini, BK_GLOBAL, "name"), "Red Dwarf");
+  BK_ASSERT_STR_EQ (bkGet (ini, "", "crew"), "Lister");
+  BK_ASSERT_STR_EQ (bkGet (ini, "shuttle", "name"), "Starbug");
+
+  // Written first and without a header, so that it reads back the same.
+  BK_ASSERT_STR_EQ (serialize (ini), text);
+
+  // Created first, wherever it is set.
+  BK_ASSERT (bkSectionRemove (ini, BK_GLOBAL));
+  BK_ASSERT_STR_EQ (serialize (ini), "[shuttle]\nname = Starbug\n");
+  BK_ASSERT_EQ (bkSectionSet (ini, BK_GLOBAL), BK_OK);
+  BK_ASSERT_STR_EQ (bkSectionName (bkSectionAt (ini, 0)), BK_GLOBAL);
+  BK_ASSERT_STR_EQ (serialize (ini), "[shuttle]\nname = Starbug\n");
+  BK_ASSERT_EQ (bkSet (ini, BK_GLOBAL, "crew", "Cat"), BK_OK);
+  BK_ASSERT_STR_EQ (serialize (ini),
+                    "crew = Cat\n\n[shuttle]\nname = Starbug\n");
+
+  // It never repeats, and names it in messages without brackets.
+  BK_ASSERT_EQ (bkSectionAdd (ini, BK_GLOBAL), BK_EARG);
+  BK_ASSERT_STR_EQ (bkError (ini)->message,
+                    "the unnamed section never repeats");
+  BK_ASSERT_EQ (bkSet (ini, BK_GLOBAL, "[bad", "x"), BK_EARG);
+  BK_ASSERT_STR_EQ (bkError (ini)->message, "invalid key");
+  BK_ASSERT_EQ (bkSet (ini, BK_GLOBAL, "crew", "a\rb"), BK_EARG);
+  BK_ASSERT_STR_EQ (bkError (ini)->message, "invalid value for 'crew'");
+
+  // A later text adds its keys before any header to the same section.
+  BK_ASSERT_EQ (bkParse (ini, "mode = smeg\n[other]\nx = 1\n"), BK_OK);
+  BK_ASSERT_EQ (bkSectionCount (ini), 3);
+  BK_ASSERT_STR_EQ (bkGet (ini, BK_GLOBAL, "mode"), "smeg");
+  BK_ASSERT_EQ (bkParse (ini, "crew = Kryten\n"), BK_EDUPLICATE);
+  BK_ASSERT_STR_EQ (bkError (ini)->message, "line 1: duplicate key 'crew'");
+  bkDestroy (ini);
+
+  // An empty section header stays an error.
+  ini = parse (BK_FGLOBAL, "[]\n", BK_ESYNTAX);
+  bkDestroy (ini);
+
+  // With repeats, keys repeat but the section does not.
+  ini = parse (BK_FGLOBAL | BK_FMULTI, "a = 1\na = 2\n[s]\nb = 3\n", BK_OK);
+  BK_ASSERT_STR_EQ (bkGetNth (ini, BK_GLOBAL, 0, "a", 1), "2");
+  BK_ASSERT_EQ (bkAdd (ini, BK_GLOBAL, 0, "a", "3"), BK_OK);
+  BK_ASSERT_EQ (bkAdd (ini, BK_GLOBAL, 1, "a", "4"), BK_EARG);
+  BK_ASSERT_STR_EQ (bkError (ini)->message,
+                    "the unnamed section never repeats");
+  BK_ASSERT_EQ (bkSetNth (ini, BK_GLOBAL, 0, "a", 3, "x"), BK_EARG);
+  BK_ASSERT_STR_EQ (bkError (ini)->message, "no key 'a' at index 3");
+  BK_ASSERT_EQ (bkSetNth (ini, BK_GLOBAL, 1, "a", 0, "x"), BK_EARG);
+  BK_ASSERT_STR_EQ (bkError (ini)->message, "no section at index 1");
+  BK_ASSERT_EQ (bkSectionAdd (ini, BK_GLOBAL), BK_EARG);
+  BK_ASSERT_EQ (bkSectionCountOf (ini, BK_GLOBAL), 1);
+  BK_ASSERT (bkRemoveNth (ini, BK_GLOBAL, 0, "a", 1));
+  BK_ASSERT_STR_EQ (serialize (ini), "a = 1\na = 3\n\n[s]\nb = 3\n");
+  bkDestroy (ini);
+}
+
+static BKVoid
+testEnv (void)
+{
+  // The syntax of INI text, without sections.
+  const BKChar *text = "# Settings\n"
+                       "PORT=8080\n"
+                       "URL = http://localhost:8080/a=b\n"
+                       "EMPTY=\n"
+                       "QUOTED=\"kept as is\"\n";
+  BKIni *ini = parse (BK_FENV, text, BK_OK);
+  BK_ASSERT_EQ (bkSectionCount (ini), 1);
+  BK_ASSERT_STR_EQ (bkGet (ini, BK_GLOBAL, "PORT"), "8080");
+  BK_ASSERT_STR_EQ (bkGet (ini, BK_GLOBAL, "URL"),
+                    "http://localhost:8080/a=b");
+  BK_ASSERT_STR_EQ (bkGet (ini, BK_GLOBAL, "EMPTY"), "");
+  BK_ASSERT_STR_EQ (bkGet (ini, BK_GLOBAL, "QUOTED"), "\"kept as is\"");
+
+  // Written with = by default, any delimiter when chosen.
+  BK_ASSERT_EQ (bkSet (ini, BK_GLOBAL, "PORT", "9090"), BK_OK);
+  BK_ASSERT_STR_EQ (serialize (ini), "PORT=9090\n"
+                                     "URL=http://localhost:8080/a=b\n"
+                                     "EMPTY=\n"
+                                     "QUOTED=\"kept as is\"\n");
+  BK_ASSERT_EQ (bkSetDelimiter (ini, " = "), BK_OK);
+  BK_ASSERT_STR_EQ (bkSectionName (bkSectionAt (ini, 0)), BK_GLOBAL);
+  BK_ASSERT (bkSectionRemove (ini, BK_GLOBAL));
+  BK_ASSERT_STR_EQ (serialize (ini), "");
+
+  // Sections are rejected, in text and through the API.
+  BK_ASSERT_EQ (bkSet (ini, "db", "host", "x"), BK_EARG);
+  BK_ASSERT_STR_EQ (bkError (ini)->message, "section [db] with BK_FENV");
+  BK_ASSERT_EQ (bkSectionSet (ini, "db"), BK_EARG);
+  BK_ASSERT_EQ (bkSectionAdd (ini, "db"), BK_EARG);
+  BK_ASSERT_EQ (bkAdd (ini, "db", 0, "host", "x"), BK_EARG);
+  BK_ASSERT_EQ (bkParse (ini, "A=1\n[db]\nhost=x\n"), BK_ESYNTAX);
+  BK_ASSERT_EQ (bkError (ini)->line, 2);
+  BK_ASSERT_STR_EQ (bkError (ini)->message,
+                    "line 2: section header in an environment file");
+  bkDestroy (ini);
+
+  // BK_FENV implies BK_FGLOBAL; repeats need BK_FMULTI as anywhere.
+  ini = parse (BK_FENV, "A=1\nA=2\n", BK_EDUPLICATE);
+  BK_ASSERT_STR_EQ (bkError (ini)->message, "line 2: duplicate key 'A'");
+  bkDestroy (ini);
+  ini = parse (BK_FENV | BK_FMULTI | BK_FICASE, "A=1\na=2\n", BK_OK);
+  BK_ASSERT_STR_EQ (bkGetNth (ini, BK_GLOBAL, 0, "A", 1), "2");
+  bkDestroy (ini);
+  // Keys with blanks are errors, as BK_FENV implies BK_FSTRICTKEYS.
+  ini = parse (BK_FENV, "A=1\nexport B=2\n", BK_ESYNTAX);
+  BK_ASSERT_STR_EQ (bkError (ini)->message, "line 2: blank in key 'export B'");
+  bkDestroy (ini);
+  BK_ASSERT (bkInit (1u << 6) == NULL);
+}
+
+static BKVoid
+testStrict (void)
+{
+  const BKChar *text = "[🎉 party]\nguest list = 42\n";
+  BKIni *ini = parse (BK_FNONE, text, BK_OK);
+  BK_ASSERT_STR_EQ (bkGet (ini, "🎉 party", "guest list"), "42");
+  bkDestroy (ini);
+
+  // Blanks within keys only; around them they are trimmed as always.
+  ini = parse (BK_FSTRICTKEYS, text, BK_ESYNTAX);
+  BK_ASSERT_EQ (bkError (ini)->line, 2);
+  BK_ASSERT_STR_EQ (bkError (ini)->message,
+                    "line 2: blank in key 'guest list'");
+  bkDestroy (ini);
+  ini = parse (BK_FSTRICTKEYS, "[🎉 party]\n  guests\t=  42 \n", BK_OK);
+  BK_ASSERT_STR_EQ (bkGet (ini, "🎉 party", "guests"), "42");
+  bkDestroy (parse (BK_FSTRICTKEYS, "[a]\nk\tx = 1\n", BK_ESYNTAX));
+
+  // Setting rejects them too, and keeps the document as it was.
+  static const BKChar *const bad[] = { "guest list", "a\tb", "a\fb" };
+  for (BKSize i = 0; i < BK_COUNTOF (bad); ++i)
+    {
+      BK_ASSERT_EQ (bkSet (ini, "🎉 party", bad[i], "1"), BK_EARG);
+      BK_ASSERT_EQ (bkAdd (ini, "🎉 party", 0, bad[i], "1"), BK_EARG);
+    }
+  BK_ASSERT_STR_EQ (bkError (ini)->message, "invalid key in [🎉 party]");
+  BK_ASSERT_EQ (bkSet (ini, "🎉 party", "host", "Zaphod"), BK_OK);
+  BK_ASSERT_STR_EQ (serialize (ini),
+                    "[🎉 party]\nguests = 42\nhost = Zaphod\n");
+  bkDestroy (ini);
+
+  // Sections likewise, with their own flag.
+  ini = parse (BK_FSTRICTSECTIONS, text, BK_ESYNTAX);
+  BK_ASSERT_EQ (bkError (ini)->line, 1);
+  BK_ASSERT_STR_EQ (bkError (ini)->message,
+                    "line 1: blank in section name '🎉 party'");
+  bkDestroy (ini);
+  ini = parse (BK_FSTRICTSECTIONS, "[  party\t]\nguest list = 42\n", BK_OK);
+  BK_ASSERT_STR_EQ (bkGet (ini, "party", "guest list"), "42");
+  BK_ASSERT_EQ (bkSet (ini, "big party", "a", "1"), BK_EARG);
+  BK_ASSERT_STR_EQ (bkError (ini)->message, "invalid section name");
+  BK_ASSERT_EQ (bkSectionSet (ini, "big\tparty"), BK_EARG);
+  BK_ASSERT_EQ (bkSectionAdd (ini, "big party"), BK_EARG);
+  BK_ASSERT_EQ (bkSectionCount (ini), 1);
+  bkDestroy (ini);
+
+  // The unnamed section is no exception to either.
+  ini = parse (BK_FGLOBAL | BK_FSTRICTSECTIONS, "a = 1\n[b]\nc = 2\n", BK_OK);
+  BK_ASSERT_STR_EQ (bkGet (ini, BK_GLOBAL, "a"), "1");
+  bkDestroy (ini);
+}
+
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Main
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -841,6 +1038,9 @@ main (void)
   BK_RUN (testFileErrors);
   BK_RUN (testMulti);
   BK_RUN (testDelimiter);
+  BK_RUN (testGlobal);
+  BK_RUN (testEnv);
+  BK_RUN (testStrict);
   BK_RUN (testNullSafety);
   BK_SUMMARY ();
 }

@@ -273,7 +273,13 @@ bkSectionNew (BKIni *ini, const BKChar *name)
       return NULL;
     }
 
-  ini->sections[ini->count++] = section;
+  // The unnamed section goes first, as the keys before any header do.
+  BKSize index = *name == '\0' ? 0 : ini->count;
+  for (BKSize i = ini->count++; i > index; --i)
+    {
+      ini->sections[i] = ini->sections[i - 1];
+    }
+  ini->sections[index] = section;
 
   return section;
 }
@@ -346,16 +352,84 @@ bkAppend (BKEntry *entry, const BKChar *more)
   return BK_TRUE;
 }
 
-static BKBool
-bkValidSection (const BKChar *name)
+/* Finds the first blank of a name, or NULL. */
+static const BKChar *
+bkFindBlank (const BKChar *name)
 {
-  return name && *name && !bkStrFindAny (name, "]\r\n");
+  for (; *name; ++name)
+    {
+      if (bkIsBlank (*name))
+        {
+          return name;
+        }
+    }
+
+  return NULL;
+}
+
+/* Names a section in messages: pre and the name, then the closing
+ * bracket from bkPost(); nothing for the unnamed section. */
+static const BKChar *
+bkPre (const BKChar *name, const BKChar *pre)
+{
+  return *name ? pre : "";
+}
+
+static const BKChar *
+bkPost (const BKChar *name)
+{
+  return *name ? "]" : "";
+}
+
+/* Checks a section name about to be stored: without blanks around it,
+ * which reading would trim; BK_GLOBAL needs BK_FGLOBAL, and BK_FENV takes
+ * no other. */
+static BKStatus
+bkCheckSection (BKIni *ini, const BKChar *name)
+{
+  if (!name || bkStrFindAny (name, "]\r\n")
+      || (*name != '\0'
+          && (bkIsBlank (name[0]) || bkIsBlank (name[bkStrLen (name) - 1])))
+      || ((ini->flags & BK_FSTRICTSECTIONS) && bkFindBlank (name)))
+    {
+      return bkFail (ini, BK_EARG, 0, "invalid section name");
+    }
+
+  if (*name == '\0' && !(ini->flags & BK_FGLOBAL))
+    {
+      return bkFail (ini, BK_EARG, 0, "unnamed section needs %s",
+                     "BK_FGLOBAL");
+    }
+
+  if (*name != '\0' && (ini->flags & BK_FENV))
+    {
+      return bkFail (ini, BK_EARG, 0, "section [%s] with %s", name, "BK_FENV");
+    }
+
+  return BK_OK;
+}
+
+/* Rejects a second unnamed section, which could not be written. */
+static BKStatus
+bkCheckRepeat (BKIni *ini, const BKChar *name)
+{
+  if (*name == '\0' && bkFind (ini, name))
+    {
+      return bkFail (ini, BK_EARG, 0, "the unnamed section never repeats");
+    }
+
+  return BK_OK;
 }
 
 static BKBool
-bkValidKey (const BKChar *key)
+bkValidKey (const BKIni *ini, const BKChar *key)
 {
   if (!key || !*key || bkStrFindAny (key, "=:\r\n") || bkStrFind ("[;#", *key))
+    {
+      return BK_FALSE;
+    }
+
+  if ((ini->flags & BK_FSTRICTKEYS) && bkFindBlank (key))
     {
       return BK_FALSE;
     }
@@ -395,20 +469,22 @@ static BKStatus
 bkCheckEntry (BKIni *ini, const BKChar *section, const BKChar *key,
               const BKChar *value)
 {
-  if (!bkValidSection (section))
+  BKStatus status = bkCheckSection (ini, section);
+  if (status != BK_OK)
     {
-      return bkFail (ini, BK_EARG, 0, "invalid section name");
+      return status;
     }
 
-  if (!bkValidKey (key))
+  if (!bkValidKey (ini, key))
     {
-      return bkFail (ini, BK_EARG, 0, "invalid key in [%s]", section);
+      return bkFail (ini, BK_EARG, 0, "invalid key%s%s%s",
+                     bkPre (section, " in ["), section, bkPost (section));
     }
 
   if (!value || bkStrFind (value, '\r'))
     {
-      return bkFail (ini, BK_EARG, 0, "invalid value for '%s' in [%s]", key,
-                     section);
+      return bkFail (ini, BK_EARG, 0, "invalid value for '%s'%s%s%s", key,
+                     bkPre (section, " in ["), section, bkPost (section));
     }
 
   return BK_OK;
@@ -447,6 +523,12 @@ bkCountSections (const BKIni *ini, const BKChar *name)
 static BKStatus
 bkParseHeader (BKIni *ini, BKChar *line, BKSize number, BKSection **section)
 {
+  if (ini->flags & BK_FENV)
+    {
+      return bkFail (ini, BK_ESYNTAX, number,
+                     "section header in an environment file");
+    }
+
   BKChar *end = bkStrFindLast (line, ']');
   if (!end || end[1] != '\0')
     {
@@ -459,6 +541,11 @@ bkParseHeader (BKIni *ini, BKChar *line, BKSize number, BKSection **section)
     {
       return bkFail (ini, BK_ESYNTAX, number, "empty section name");
     }
+  if ((ini->flags & BK_FSTRICTSECTIONS) && bkFindBlank (name))
+    {
+      return bkFail (ini, BK_ESYNTAX, number, "blank in section name '%s'",
+                     name);
+    }
   if (!(ini->flags & BK_FMULTI) && bkFind (ini, name))
     {
       return bkFail (ini, BK_EDUPLICATE, number, "duplicate section [%s]",
@@ -470,19 +557,26 @@ bkParseHeader (BKIni *ini, BKChar *line, BKSize number, BKSection **section)
   return *section ? BK_OK : bkFailMem (ini);
 }
 
-/* Parses a key = value line. */
+/* Parses a key = value line; keys before any header go to the unnamed
+ * section with BK_FGLOBAL. */
 static BKStatus
-bkParseEntry (BKIni *ini, BKChar *line, BKSize number, BKSection *section)
+bkParseEntry (BKIni *ini, BKChar *line, BKSize number, BKSection **current)
 {
   BKChar *sep = bkStrFindAny (line, "=:");
   if (!sep)
     {
       return bkFail (ini, BK_ESYNTAX, number, "expected key = value");
     }
-  if (!section)
+  if (!*current && !(ini->flags & BK_FGLOBAL))
     {
       return bkFail (ini, BK_ESYNTAX, number, "key outside of any section");
     }
+  if (!*current && !(*current = bkFind (ini, BK_GLOBAL))
+      && !(*current = bkSectionNew (ini, BK_GLOBAL)))
+    {
+      return bkFailMem (ini);
+    }
+  BKSection *section = *current;
 
   *sep = '\0';
   BKChar *key = bkTrim (line);
@@ -491,10 +585,15 @@ bkParseEntry (BKIni *ini, BKChar *line, BKSize number, BKSection *section)
     {
       return bkFail (ini, BK_ESYNTAX, number, "empty key");
     }
+  if ((ini->flags & BK_FSTRICTKEYS) && bkFindBlank (key))
+    {
+      return bkFail (ini, BK_ESYNTAX, number, "blank in key '%s'", key);
+    }
   if (!(ini->flags & BK_FMULTI) && bkFindEntry (section, key))
     {
-      return bkFail (ini, BK_EDUPLICATE, number, "duplicate key '%s' in [%s]",
-                     key, section->name);
+      return bkFail (ini, BK_EDUPLICATE, number, "duplicate key '%s'%s%s%s",
+                     key, bkPre (section->name, " in ["), section->name,
+                     bkPost (section->name));
     }
 
   return bkEntryNew (section, key, value) ? BK_OK : bkFailMem (ini);
@@ -561,7 +660,7 @@ bkParseLines (BKIni *ini, BKChar *text)
         }
       else
         {
-          status = bkParseEntry (ini, line, number, section);
+          status = bkParseEntry (ini, line, number, &section);
           continuable = BK_TRUE;
           lastIndent = indent;
         }
@@ -697,7 +796,9 @@ bkWriteFile (BKVoid *user, const BKChar *data, BKSize size)
 BKIni *
 bkInit (BKDword flags)
 {
-  if (flags & ~(BKDword)(BK_FICASE | BK_FMULTI))
+  if (flags
+      & ~(BKDword)(BK_FICASE | BK_FMULTI | BK_FGLOBAL | BK_FENV
+                   | BK_FSTRICTKEYS | BK_FSTRICTSECTIONS))
     {
       return NULL;
     }
@@ -705,7 +806,8 @@ bkInit (BKDword flags)
   BKIni *ini = bkMemZalloc (sizeof (BKIni));
   if (ini)
     {
-      ini->flags = flags;
+      ini->flags
+          = (flags & BK_FENV) ? flags | BK_FGLOBAL | BK_FSTRICTKEYS : flags;
     }
 
   return ini;
@@ -869,19 +971,28 @@ bkWrite (BKIni *ini, BKWriteFn write, BKVoid *user)
       return bkFail (ini, BK_EARG, 0, "no writer");
     }
 
+  const BKChar *delimiter = ini->delimiter           ? ini->delimiter
+                            : (ini->flags & BK_FENV) ? "="
+                                                     : " = ";
+  BKBool started = BK_FALSE;
   for (BKSize i = 0; i < ini->count; ++i)
     {
+      // The unnamed section comes first and has no header.
       const BKSection *section = ini->sections[i];
-      BKBool ok = (i == 0 || bkEmitStr (write, user, "\n"))
-                  && bkEmitStr (write, user, "[")
-                  && bkEmitStr (write, user, section->name)
-                  && bkEmitStr (write, user, "]\n");
+      BKBool ok = BK_TRUE;
+      if (*section->name != '\0')
+        {
+          ok = (!started || bkEmitStr (write, user, "\n"))
+               && bkEmitStr (write, user, "[")
+               && bkEmitStr (write, user, section->name)
+               && bkEmitStr (write, user, "]\n");
+        }
+      started = started || *section->name != '\0' || section->count > 0;
 
       for (BKSize j = 0; ok && j < section->count; ++j)
         {
           ok = bkEmitStr (write, user, section->entries[j].key)
-               && bkEmitStr (write, user,
-                             ini->delimiter ? ini->delimiter : " = ")
+               && bkEmitStr (write, user, delimiter)
                && bkEmitValue (write, user, section->entries[j].value)
                && bkEmitStr (write, user, "\n");
         }
@@ -1017,15 +1128,17 @@ bkSetNth (BKIni *ini, const BKChar *section, BKSize sindex, const BKChar *key,
   BKSection *target = bkFindNth (ini, section, sindex);
   if (!target)
     {
-      return bkFail (ini, BK_EARG, 0, "no section [%s] at index %lu", section,
+      return bkFail (ini, BK_EARG, 0, "no section%s%s%s at index %lu",
+                     bkPre (section, " ["), section, bkPost (section),
                      (BKULong)sindex);
     }
 
   BKEntry *entry = bkFindEntryNth (target, key, kindex);
   if (!entry)
     {
-      return bkFail (ini, BK_EARG, 0, "no key '%s' at index %lu in [%s]", key,
-                     (BKULong)kindex, section);
+      return bkFail (ini, BK_EARG, 0, "no key '%s' at index %lu%s%s%s", key,
+                     (BKULong)kindex, bkPre (section, " in ["), section,
+                     bkPost (section));
     }
 
   return bkReplace (ini, entry, value);
@@ -1055,8 +1168,14 @@ bkAdd (BKIni *ini, const BKChar *section, BKSize sindex, const BKChar *key,
       BKSize count = bkCountSections (ini, section);
       if (sindex != count)
         {
-          return bkFail (ini, BK_EARG, 0, "no section [%s] at index %lu",
-                         section, (BKULong)sindex);
+          return bkFail (ini, BK_EARG, 0, "no section%s%s%s at index %lu",
+                         bkPre (section, " ["), section, bkPost (section),
+                         (BKULong)sindex);
+        }
+      status = bkCheckRepeat (ini, section);
+      if (status != BK_OK)
+        {
+          return status;
         }
       if (count > 0 && !multi)
         {
@@ -1080,8 +1199,9 @@ bkAdd (BKIni *ini, const BKChar *section, BKSize sindex, const BKChar *key,
     }
   if (!multi && bkFindEntry (target, key))
     {
-      return bkFail (ini, BK_EARG, 0, "repeated key '%s' in [%s] needs %s",
-                     key, section, "BK_FMULTI");
+      return bkFail (ini, BK_EARG, 0, "repeated key '%s'%s%s%s needs %s", key,
+                     bkPre (section, " in ["), section, bkPost (section),
+                     "BK_FMULTI");
     }
 
   return bkEntryInsert (target, index, key, value) ? BK_OK : bkFailMem (ini);
@@ -1123,9 +1243,10 @@ bkSectionSet (BKIni *ini, const BKChar *name)
     }
 
   bkSucceed (ini);
-  if (!bkValidSection (name))
+  BKStatus status = bkCheckSection (ini, name);
+  if (status != BK_OK)
     {
-      return bkFail (ini, BK_EARG, 0, "invalid section name");
+      return status;
     }
 
   return bkFind (ini, name) || bkSectionNew (ini, name) ? BK_OK
@@ -1141,9 +1262,14 @@ bkSectionAdd (BKIni *ini, const BKChar *name)
     }
 
   bkSucceed (ini);
-  if (!bkValidSection (name))
+  BKStatus status = bkCheckSection (ini, name);
+  if (status == BK_OK)
     {
-      return bkFail (ini, BK_EARG, 0, "invalid section name");
+      status = bkCheckRepeat (ini, name);
+    }
+  if (status != BK_OK)
+    {
+      return status;
     }
 
   if (!(ini->flags & BK_FMULTI) && bkFind (ini, name))

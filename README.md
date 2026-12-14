@@ -4,7 +4,7 @@
 
 # Bikini
 
-[![Version](https://img.shields.io/badge/version-2.0.2-blue.svg)](https://github.com/partoska/bikini/releases/tag/v2.0.2)
+[![Version](https://img.shields.io/badge/version-2.1.0-blue.svg)](https://github.com/partoska/bikini/releases/tag/v2.1.0)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt)
 [![Build](https://github.com/partoska/bikini/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/bikini/actions/workflows/build.yml)
 [![npm](https://img.shields.io/npm/v/@partoska/bikini.svg)](https://www.npmjs.com/package/@partoska/bikini)
@@ -26,6 +26,8 @@ Small, minimal INI library and query tool, in plain ISO C99.
 - Setting and deleting keys and sections, printed or written back in place.
 - Repeated sections and keys on request, addressed by index, for lists such
   as the arguments of a process.
+- Keys before the first section on request, and environment files (`.env`)
+  as INI text without sections.
 - A choice of delimiter between key and value in the output.
 - Exit codes for scripts: `0` found, `1` not found, `2` usage or input error.
 - Output of sections and documents is valid INI, ready for another `bikini`.
@@ -66,7 +68,9 @@ Every [GitHub release](https://github.com/partoska/bikini/releases) ships a
 macOS `.pkg` installer, Linux `.deb` (amd64, arm64, armhf) and `.rpm` (amd64,
 arm64) packages, Windows `_setup.exe` (amd64, arm64) and `.msi` (amd64)
 installers, `.tar.gz` and `.zip` archives, bare binaries, and a `SHA256SUMS`
-file. The packages also hold `libbikini` with its headers and pkg-config file.
+file. The packages also hold `libbikini` with its headers and pkg-config file;
+for MSVC, `bikini_<version>_windows_<arch>_msvc.zip` (amd64, arm64) holds
+`libbikini.lib` (static, built with `/MD`) and the headers.
 For example, on Raspberry Pi OS (32-bit):
 
 ```bash
@@ -220,6 +224,42 @@ such as `=` or `': '`, for programs that read their files back strictly.
 $ bikini --multi --delimiter = -w --add -R 'process[0].arg' procs.ini
 ```
 
+Keys before the first section are errors unless `--global` allows them.
+They belong to the unnamed section: `.KEY` queries one of them (`."KEY"`
+or `"".KEY` quoted), `''` the whole unnamed section, and `-k .` lists it as
+an empty line. With `--multi` it is `[0]`, `[0].KEY[N]`; it never repeats.
+
+```ini
+name = Heart of Gold
+
+[ship]
+drive = improbability
+```
+
+```sh
+$ bikini --global .name ship.ini
+Heart of Gold
+$ bikini --global -w -s 2 .crew ship.ini
+```
+
+`--env` reads and writes environment files: INI text without sections, so
+`#` and `;` start comments, values are taken as they are (quotes included),
+and a section header or a key with blanks (`export KEY=1`) is an error. The whole query is a key, `.` the whole
+file, `-k .` lists the keys, and output uses `=` unless `--delimiter`
+says otherwise. Several files merge as INI files do, later values first.
+
+```sh
+$ bikini --env PORT .env
+8080
+$ bikini --env . .env .env.local > merged.env
+$ bikini --env -w -s 9090 PORT .env
+$ bikini --env -d DEBUG .env
+```
+
+`--strict-keys` rejects blanks within keys, `--strict-sections` within
+section names, when reading and when setting (blanks around names are
+trimmed as always). `--env` implies `--strict-keys`.
+
 Other options: `-i` / `--ignore-case` matches sections and keys ASCII
 case-insensitively, `-h` / `--help`, `-V` / `--version`.
 
@@ -291,8 +331,21 @@ bkAdd (ini, "process", 0, "arg", "-h");
 bkSetNth (ini, "process", 1, "arg", 0, "60");
 ```
 
+`BK_FGLOBAL` allows keys before the first section, in the unnamed section
+named by `BK_GLOBAL` (`""`). It comes first and is written without a
+header, so the text reads back the same. `BK_FSTRICTKEYS` rejects blanks
+within keys, `BK_FSTRICTSECTIONS` within section names. `BK_FENV` (which
+implies `BK_FGLOBAL` and `BK_FSTRICTKEYS`) reads environment files: a
+section header is a syntax error, and other sections are rejected.
+
+```c
+BKIni *env = bkInit (BK_FENV);
+bkLoad (env, ".env");
+const char *port = bkGet (env, BK_GLOBAL, "PORT");
+```
+
 `bkSetDelimiter` chooses what `bkWrite` and `bkSave` put between key and
-value (` = ` by default), e.g. `"="`.
+value (` = ` by default, `=` with `BK_FENV`), e.g. `"="`.
 
 Functions ending in `At` take a position in document order, those ending
 in `Nth` an index among the repeats of a name. See `src/lib/inc/bikini.h`
