@@ -241,7 +241,8 @@ jobs:
           set -euo pipefail
           cmake --build build --config Release --parallel 1
           cpack --config build/CPackConfig.cmake -C Release -G ZIP
-          unzip -l dist/*_msvc.zip | grep -q 'lib/libbikini.lib'
+          files=$(cmake -E tar tf dist/*_msvc.zip)
+          grep -q 'lib/libbikini.lib' <<< "$files"
       - name: Build and test (shared)
         shell: bash
         run: |
