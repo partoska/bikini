@@ -108,6 +108,11 @@ PORT=9090
 DEBUG=1
 INI
 
+cat > "$TMP/blanks.ini" <<'INI'
+[ten forward]
+drink = tea
+INI
+
 cat > "$TMP/emoji.ini" <<'INI'
 [mood]
 smile = 😀
@@ -424,12 +429,12 @@ expect "env rejects key blanks" 2 "" sh -c "printf 'export PORT=1\n' | \"$BIKINI
 expect "env set key blanks" 2 "" "$BIKINI" --env -s 1 'export PORT' "$ENV"
 
 # Blanks within names, with --strict-keys and --strict-sections.
-expect "key blanks allowed" 0 "42" "$BIKINI" "🎉 party.guests" "$TMP/emoji.ini"
-expect "strict keys" 0 "42" "$BIKINI" --strict-keys "🎉 party.guests" "$TMP/emoji.ini"
+expect "key blanks allowed" 0 "1" sh -c "printf '[a]\nmy key = 1\n' | \"$BIKINI\" 'a.my key'"
+expect "strict keys" 0 "tea" "$BIKINI" --strict-keys "ten forward.drink" "$TMP/blanks.ini"
 expect "strict keys parse" 2 "" sh -c "printf '[a]\nmy key = 1\n' | \"$BIKINI\" --strict-keys ."
 expect "strict keys set" 2 "" "$BIKINI" --strict-keys -s 1 'ship.top speed' "$TMP/app.ini"
 expect "strict keys message" 2 "bikini: standard input: line 2: blank in key 'my key'" sh -c "printf '[a]\nmy key = 1\n' | \"$BIKINI\" --strict-keys . 2>&1"
-expect "strict sections" 2 "" "$BIKINI" --strict-sections "🎉 party.guests" "$TMP/emoji.ini"
+expect "strict sections" 2 "" "$BIKINI" --strict-sections "ten forward.drink" "$TMP/blanks.ini"
 expect "set section with blanks around" 2 "" "$BIKINI" -s 1 ' ship.crew' "$TMP/app.ini"
 expect "strict sections plain" 0 "harmless" "$BIKINI" --strict-sections guide.entry.earth-rating "$TMP/app.ini"
 expect "strict sections set" 2 "" "$BIKINI" --strict-sections -s 1 'deep space.probe' "$TMP/app.ini"
