@@ -1,5 +1,5 @@
 # Bikini - Small, minimal INI library and query tool.
-# Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+# Copyright (C) 2026 Fabrika Charvat s.r.o.
 # Developed by Partoska Laboratory team, <https://lab.partoska.com>
 #
 # MIT License
@@ -78,11 +78,13 @@ jobs:
         with:
           name: bikini_linux_amd64
           path: build/src/cli/bikini
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_linux_amd64
           path: dist/
+          retention-days: 7
   build-linux-arm64:
     needs: [check-version]
     runs-on: ubuntu-24.04-arm
@@ -102,11 +104,13 @@ jobs:
         with:
           name: bikini_linux_arm64
           path: build/src/cli/bikini
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_linux_arm64
           path: dist/
+          retention-days: 7
   build-linux-armhf:
     needs: [check-version]
     runs-on: ubuntu-24.04-arm
@@ -125,7 +129,7 @@ jobs:
             balenalib/rpi-raspbian:bookworm -eu -o pipefail -c '
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-                build-essential cmake
+                build-essential cmake file
               cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON
               cmake --build build --parallel "$(nproc)"
               cpack --config build/CPackConfig.cmake -G "DEB;TGZ"
@@ -147,11 +151,13 @@ jobs:
         with:
           name: bikini_linux_armhf
           path: build/src/cli/bikini
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_linux_armhf
           path: dist/
+          retention-days: 7
   build-macos:
     needs: [check-version]
     runs-on: macos-26
@@ -169,11 +175,13 @@ jobs:
         with:
           name: bikini_darwin_universal
           path: build/src/cli/bikini
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_darwin_universal
           path: dist/
+          retention-days: 7
   build-windows-amd64:
     needs: [check-version]
     runs-on: windows-2025
@@ -207,11 +215,13 @@ jobs:
         with:
           name: bikini_windows_amd64
           path: build/bin/bikini.exe
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_windows_amd64
           path: dist/
+          retention-days: 7
   build-windows-arm64:
     needs: [check-version]
     runs-on: windows-11-arm
@@ -242,11 +252,13 @@ jobs:
         with:
           name: bikini_windows_arm64
           path: build/bin/bikini.exe
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_windows_arm64
           path: dist/
+          retention-days: 7
   # The library for MSVC: libbikini.lib (static, release CRT /MD) with its
   # headers in a ZIP, without the tool (the MinGW packages carry it).
   build-windows-msvc:
@@ -281,6 +293,7 @@ jobs:
         with:
           name: packages_windows_${{ matrix.arch }}_msvc
           path: dist/*.zip
+          retention-days: 7
   package-skill:
     needs: [check-version]
     runs-on: ubuntu-24.04
@@ -308,6 +321,7 @@ jobs:
         with:
           name: skill_bikini
           path: dist/bikini_${{ env.VERSION }}_skill.zip
+          retention-days: 7
   release:
     needs:
       [

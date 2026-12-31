@@ -4,7 +4,7 @@
 
 # Bikini
 
-[![Version](https://img.shields.io/badge/version-2.1.0-blue.svg)](https://github.com/partoska/bikini/releases/tag/v2.1.0)
+[![Version](https://img.shields.io/badge/version-2.2.0-blue.svg)](https://github.com/partoska/bikini/releases/tag/v2.2.0)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt)
 [![Build](https://github.com/partoska/bikini/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/bikini/actions/workflows/build.yml)
 [![npm](https://img.shields.io/npm/v/@partoska/bikini.svg)](https://www.npmjs.com/package/@partoska/bikini)
@@ -47,6 +47,13 @@ Small, minimal INI library and query tool, in plain ISO C99.
 
 ```bash
 brew install partoska/tap/bikini
+```
+
+### APT (Debian 13+, Ubuntu 24.04+, amd64/arm64/armhf)
+
+```bash
+curl -fsSL https://partoska.github.io/apt/setup.sh | sudo sh
+sudo apt install bikini
 ```
 
 ### Scoop (Windows)
@@ -392,9 +399,9 @@ This project is licensed under the [MIT License](LICENSE.txt).
 ## Contact
 
 Project website: <https://lab.partoska.com/bikini>. You can contact the
-author(s) via email at ask <at> partoska.com.
+author(s) via email at ask &lt;at&gt; partoska.com.
 
 ## Copyright
 
-Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+Copyright (C) 2026 Fabrika Charvat s.r.o.
 Developed by Partoska Laboratory team, &lt;<https://lab.partoska.com>&gt;

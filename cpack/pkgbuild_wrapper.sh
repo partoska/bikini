@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Bikini - Small, minimal INI library and query tool.
-# Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+# Copyright (C) 2026 Fabrika Charvat s.r.o.
 # Developed by Partoska Laboratory team, <https://lab.partoska.com>
 #
 # MIT License

@@ -2,7 +2,8 @@ Bikini (bikini)
 
 Installed files:
   bin\bikini.exe                   The bikini command-line tool.
-  lib\libbikini.a                  The INI library, with its pkg-config file.
+  lib\libbikini.a                  The INI library for MinGW-w64, with its
+                                   pkg-config file.
   include\bikini.h                 The library headers.
 
 Quick start:

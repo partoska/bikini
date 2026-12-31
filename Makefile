@@ -1,5 +1,5 @@
 # Bikini - Small, minimal INI library and query tool.
-# Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+# Copyright (C) 2026 Fabrika Charvat s.r.o.
 # Developed by Partoska Laboratory team, <https://lab.partoska.com>
 #
 # MIT License
@@ -33,7 +33,7 @@
 # Project configuration.
 PROJECT = bikini
 LIBRARY = bikini
-VERSION = 2.1.0
+VERSION = 2.2.0
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 LIBDIR ?= $(PREFIX)/lib

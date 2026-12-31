@@ -1,5 +1,5 @@
 # Bikini - Small, minimal INI library and query tool.
-# Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+# Copyright (C) 2026 Fabrika Charvat s.r.o.
 # Developed by Partoska Laboratory team, <https://lab.partoska.com>
 #
 # MIT License
@@ -57,6 +57,7 @@ jobs:
         with:
           name: bikini_linux_amd64
           path: build/src/cli/bikini
+          retention-days: 7
   build-make:
     runs-on: ubuntu-24.04
     steps:
@@ -82,6 +83,7 @@ jobs:
         with:
           name: bikini_linux_arm64
           path: build/src/cli/bikini
+          retention-days: 7
   build-linux-shared:
     runs-on: ubuntu-24.04
     steps:
@@ -139,6 +141,7 @@ jobs:
         with:
           name: bikini_linux_armhf
           path: build/src/cli/bikini
+          retention-days: 7
   build-macos:
     runs-on: macos-26
     steps:
@@ -155,6 +158,7 @@ jobs:
         with:
           name: bikini_darwin_universal
           path: build/src/cli/bikini
+          retention-days: 7
   build-windows-amd64:
     runs-on: windows-2025
     steps:
@@ -192,6 +196,7 @@ jobs:
         with:
           name: bikini_windows_amd64
           path: build/bin/bikini.exe
+          retention-days: 7
   build-windows-arm64:
     runs-on: windows-11-arm
     steps:
@@ -221,6 +226,7 @@ jobs:
         with:
           name: bikini_windows_arm64
           path: build/bin/bikini.exe
+          retention-days: 7
   build-windows-msvc:
     runs-on: windows-2025
     steps:

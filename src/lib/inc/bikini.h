@@ -1,6 +1,6 @@
 /*
  * Bikini Library - Small, minimal INI reader and writer.
- * Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+ * Copyright (C) 2026 Fabrika Charvat s.r.o.
  * Developed by Partoska Laboratory team, <https://lab.partoska.com>
  *
  * MIT License
@@ -39,7 +39,7 @@
  * Macros
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
-#define BK_VERSION "2.1.0"
+#define BK_VERSION "2.2.0"
 #define BK_ERROR_MAX (256)
 #define BK_READ_ERROR (~(BKSize)0)
 

@@ -1,6 +1,6 @@
 /*
  * Bikini - Small, minimal INI library and query tool.
- * Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+ * Copyright (C) 2026 Fabrika Charvat s.r.o.
  * Developed by Partoska Laboratory team, <https://lab.partoska.com>
  *
  * MIT License
@@ -87,16 +87,16 @@ typedef struct BKCPath
 static BKVoid
 bkcLogo (void)
 {
-  bkcPrint (
-      "   ___  _ __    _      _\n"
-      "  / _ )(_) /__ (_)__  (_)\n"
-      " / _  / /  '_// / _ \\/ /\n"
-      "/____/_/_/\\_\\/_/_//_/_/\n"
-      "\n"
-      "Bikini v" BK_VERSION ", <https://lab.partoska.com/bikini>\n"
-      "Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.\n"
-      "Licensed under the MIT License.\n"
-      "\n");
+  bkcPrint ("\n"
+            "   ___  _ __    _      _\n"
+            "  / _ )(_) /__ (_)__  (_)\n"
+            " / _  / /  '_// / _ \\/ /\n"
+            "/____/_/_/\\_\\/_/_//_/_/\n"
+            "\n"
+            "Bikini v" BK_VERSION ", <https://lab.partoska.com/bikini>\n"
+            "Copyright (C) 2026 Fabrika Charvat s.r.o.\n"
+            "Licensed under the MIT License.\n"
+            "\n");
 }
 
 static BKVoid
