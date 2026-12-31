@@ -440,8 +440,8 @@ expect "strict sections plain" 0 "harmless" "$BIKINI" --strict-sections guide.en
 expect "strict sections set" 2 "" "$BIKINI" --strict-sections -s 1 'deep space.probe' "$TMP/app.ini"
 expect "strict sections message" 2 "bikini: standard input: line 1: blank in section name 'a b'" sh -c "printf '[a b]\nk = 1\n' | \"$BIKINI\" --strict-sections . 2>&1"
 
-# Emoji pass through as bytes, given in files and pipes; queries name
-# ASCII sections, as Windows hands arguments over in its ANSI code page.
+# Emoji pass through as bytes, given in files, pipes and arguments; no code
+# page of Windows has them.
 EMOJI="$TMP/emoji.ini"
 expect "emoji value" 0 "👨‍👩‍👧" "$BIKINI" mood.family "$EMOJI"
 expect "emoji value from stdin" 0 "❤️, warm 🎉" sh -c "\"$BIKINI\" mood.heart < \"$EMOJI\""
@@ -455,10 +455,14 @@ expect "emoji list keys" 0 "smile
 family
 heart" "$BIKINI" -k mood "$EMOJI"
 expect "emoji round trip" 0 "$(cat "$EMOJI")" "$BIKINI" . "$EMOJI"
+expect "emoji query" 0 "[🎉 party]" sh -c "\"$BIKINI\" '🎉 party' \"$EMOJI\" | head -n 1"
+cp "$EMOJI" "$TMP/žluť 日本 🎉.ini"
+expect "emoji set" 0 "" "$BIKINI" -w -s "Čau 日本 🎉" "🎉 party.kůň" "$TMP/žluť 日本 🎉.ini"
+expect "emoji set, read again" 0 "Čau 日本 🎉" "$BIKINI" "🎉 party.kůň" "$TMP/žluť 日本 🎉.ini"
 expect "unknown option" 2 "" "$BIKINI" --nope
-expect "version" 0 "bikini 2.2.0" "$BIKINI" --version
+expect "version" 0 "bikini 2.2.1" "$BIKINI" --version
 expect "version, short" 0 "$("$BIKINI" --version)" "$BIKINI" -V
-expect "help banner" 0 "Bikini v2.2.0, <https://lab.partoska.com/bikini>
+expect "help banner" 0 "Bikini v2.2.1, <https://lab.partoska.com/bikini>
 Copyright (C) 2026 Fabrika Charvat s.r.o.
 Licensed under the MIT License." sh -c "\"$BIKINI\" --help | sed -n '7,9p'"
 

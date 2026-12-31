@@ -55,6 +55,53 @@ static BKDword bkcConsolePage;
 #endif
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+ * Definitions - Program
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+
+#ifdef _WIN32
+BKInt
+wmain (BKInt argc, wchar_t *wide[])
+{
+  BKChar **argv = calloc ((BKSize)argc + 1, sizeof (*argv));
+  BKBool ok = argv != NULL;
+  for (BKInt i = 0; ok && i < argc; ++i)
+    {
+      BKInt size
+          = WideCharToMultiByte (CP_UTF8, 0, wide[i], -1, NULL, 0, NULL, NULL);
+      argv[i] = size > 0 ? malloc ((BKSize)size) : NULL;
+      ok = argv[i]
+           && WideCharToMultiByte (CP_UTF8, 0, wide[i], -1, argv[i], size,
+                                   NULL, NULL)
+                  > 0;
+    }
+
+  BKInt result = 2;
+  if (ok)
+    {
+      result = bkcMain (argc, argv);
+    }
+  else
+    {
+      bkcError ("bikini: cannot read the arguments\n");
+    }
+
+  for (BKInt i = 0; argv && i < argc; ++i)
+    {
+      free (argv[i]);
+    }
+  free (argv);
+
+  return result;
+}
+#else
+BKInt
+main (BKInt argc, BKChar *argv[])
+{
+  return bkcMain (argc, argv);
+}
+#endif
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Definitions - Strings
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 

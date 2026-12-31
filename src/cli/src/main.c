@@ -1272,7 +1272,7 @@ bkcRun (const BKCArgs *args)
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
 BKInt
-main (BKInt argc, BKChar *argv[])
+bkcMain (BKInt argc, BKChar *argv[])
 {
   bkcStreamInit ();
 

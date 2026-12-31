@@ -36,6 +36,21 @@
 #include "bktypes.h"
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+ * Declarations - Program
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+
+/**
+ * Runs the tool; main.c defines it, plat.c calls it from the entry point of
+ * the system. Windows gives main() the arguments in the code page of the
+ * system, which lacks most characters, so there they come from wmain().
+ *
+ * @param argc Number of arguments.
+ * @param argv Arguments in UTF-8, ended by NULL; argv[0] is the program.
+ * @return Exit code of the program.
+ */
+BKInt bkcMain (BKInt argc, BKChar *argv[]);
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Declarations - Strings
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 

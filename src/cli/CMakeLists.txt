@@ -35,5 +35,9 @@ if(WIN32)
     configure_file(src/bikini.rc.in "${CMAKE_CURRENT_BINARY_DIR}/bikini.rc" @ONLY)
     target_sources(bikini-cli PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/bikini.rc")
 endif()
+if(MINGW)
+    # Starts with wmain(), which gets the arguments in UTF-16.
+    target_link_options(bikini-cli PRIVATE -municode)
+endif()
 
 install(TARGETS bikini-cli RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
